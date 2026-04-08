@@ -228,6 +228,16 @@ fun CameraDetectionScreen(
     var isDetecting by remember { mutableStateOf(false) }
     var confidenceThreshold by remember { androidx.compose.runtime.mutableFloatStateOf(0.45f) }
 
+    // Logs for article
+    var isLogging by remember { mutableStateOf(false) }
+    var logFile: java.io.File? by remember { mutableStateOf(null) }
+    val loggingScope = rememberCoroutineScope()
+    var logJob: kotlinx.coroutines.Job? by remember { mutableStateOf(null) }
+    var totalFrames by remember { mutableIntStateOf(0) }
+    var totalTimeMs by remember { mutableLongStateOf(0L) }
+    var avgFps by remember { mutableFloatStateOf(0f) }
+    var startTime by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
 // Track actual image dimensions
     var imageSize by remember { mutableStateOf(Size(640f, 640f)) }
     var previewSize by remember { mutableStateOf(Size(0f, 0f)) }
@@ -281,19 +291,35 @@ fun CameraDetectionScreen(
                                             detectedObjects = objects
                                             imageSize = imgSize
 
-                                            // Calculate FPS
                                             frameCount++
+                                            totalFrames++
                                             val currentTime = System.currentTimeMillis()
+                                            totalTimeMs = currentTime - startTime
+
                                             if (currentTime - lastFrameTime >= 1000) {
-                                                fps =
-                                                    frameCount / ((currentTime - lastFrameTime) / 1000f)
+                                                fps = frameCount / ((currentTime - lastFrameTime) / 1000f)
                                                 frameCount = 0
                                                 lastFrameTime = currentTime
+
+                                                avgFps = if (totalTimeMs > 0) {
+                                                    totalFrames * 1000f / totalTimeMs
+                                                } else 0f
+
+                                                // Запис у файл кожні 30 секунд
+                                                if (isLogging && logFile != null && (totalTimeMs / 1000L) % 30 == 0L) {
+                                                    val batteryManager = context.getSystemService(
+                                                        android.content.Context.BATTERY_SERVICE
+                                                    ) as android.os.BatteryManager
+                                                    val batteryPct = batteryManager.getIntProperty(
+                                                        android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY
+                                                    )
+                                                    writeLogEntry(logFile, avgFps, batteryPct)
+                                                }
                                             }
                                         }
-                                    }
-                                )
+                            })
                             }
+
 
                         val cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
 
@@ -360,6 +386,18 @@ fun CameraDetectionScreen(
                     isDetecting = isDetecting,
                     confidenceThreshold = confidenceThreshold,
                     onConfidenceChanged = { confidenceThreshold = it },
+                    isLogging = isLogging,
+                    onLoggingClick = {
+                        if (!isLogging) {
+                            logFile = startLogging(context)
+                            isLogging = true
+                        } else {
+                            isLogging = false
+                            logFile = null
+                            Log.d("PowerLogger", "Logging stopped")
+                        }
+                    },
+                    avgFps = avgFps,
                     modifier = Modifier.weight(0.5f)
                 )
             }
@@ -505,6 +543,9 @@ fun StatsPanel(
     isDetecting: Boolean,
     confidenceThreshold: Float,
     onConfidenceChanged: (Float) -> Unit,
+    isLogging: Boolean,
+    onLoggingClick: () -> Unit,
+    avgFps: Float,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -529,10 +570,7 @@ fun StatsPanel(
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Column {
-                    Text(
-                        text = "FPS",
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    Text(text = "FPS", style = MaterialTheme.typography.bodySmall)
                     Text(
                         text = String.format("%.1f", fps),
                         style = MaterialTheme.typography.titleMedium,
@@ -542,10 +580,7 @@ fun StatsPanel(
                 }
 
                 Column {
-                    Text(
-                        text = "Objects",
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    Text(text = "Objects", style = MaterialTheme.typography.bodySmall)
                     Text(
                         text = detectedObjects.size.toString(),
                         style = MaterialTheme.typography.titleMedium,
@@ -553,6 +588,39 @@ fun StatsPanel(
                         fontWeight = FontWeight.Bold
                     )
                 }
+
+                Column {
+                    Text(text = "Avg FPS", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        text = String.format("%.1f", avgFps),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.Cyan,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Button(
+                onClick = onLoggingClick,
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                    containerColor = if (isLogging) Color.Red else Color(0xFF00C853)
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = if (isLogging) "⏹ STOP LOGGING" else "▶ START 10-MIN LOG",
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            if (isLogging) {
+                Text(
+                    text = "🔴 Запис у CSV кожні 30 сек...",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.Red
+                )
             }
 
             if (!isDetecting) {
@@ -775,4 +843,26 @@ fun PlatesOcrPanel(
             }
         }
     }
+}
+
+private fun startLogging(context: android.content.Context): java.io.File {
+    val timestamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.getDefault())
+        .format(java.util.Date())
+
+    val fileName = "yolo26_power_test_$timestamp.csv"
+    val directory = context.getExternalFilesDir(null) ?: context.filesDir
+    val file = java.io.File(directory, fileName)
+
+    // Записуємо заголовок CSV
+    file.writeText("timestamp_ms,avg_fps,battery_percent\n")
+    Log.d("PowerLogger", "Logging started → ${file.absolutePath}")
+
+    return file
+}
+
+private fun writeLogEntry(file: java.io.File?, avgFps: Float, batteryPct: Int) {
+    if (file == null) return
+    val timestamp = System.currentTimeMillis()
+    val line = "$timestamp,$avgFps,$batteryPct\n"
+    file.appendText(line)
 }
