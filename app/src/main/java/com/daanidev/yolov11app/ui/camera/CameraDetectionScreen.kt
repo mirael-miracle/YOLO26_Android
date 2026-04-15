@@ -9,36 +9,12 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -64,160 +40,38 @@ import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
 import kotlinx.coroutines.launch
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.*
+
+private val YOLO26_CLASSES = listOf(
+    "TANK", "IFV", "APC", "EV", "AH", "TH", "AAP", "TA", "AA", "TART", "SPART"
+)
+
+private val YOLO26_COLORS = listOf(
+    android.graphics.Color.RED,
+    android.graphics.Color.GREEN,
+    android.graphics.Color.BLUE,
+    android.graphics.Color.YELLOW,
+    android.graphics.Color.MAGENTA,
+    android.graphics.Color.CYAN,
+    "#FFA500".toColorInt(),
+    "#800080".toColorInt(),
+    "#FF1493".toColorInt(),
+    "#00BFFF".toColorInt(),
+    "#32CD32".toColorInt()
+)
 
 @OptIn(ExperimentalPermissionsApi::class)
 @Composable
 fun CameraDetectionScreen(
-    isHelmet: Boolean = false,
-    isLicensePlate: Boolean = false,
-    isYolo26: Boolean = true
+    customModelFile: String = "yolo26n_int8.tflite",
+    modelDisplayName: String = "YOLO26n INT8 (512)"
 ) {
 
-    val (model, detectionClasses, colorList) = when {
-        isLicensePlate -> {
-            Triple(
-                "yolo11n_int8_license_plate.tflite",
-                listOf("license_plate"),
-                listOf(android.graphics.Color.GREEN)
-            )
-        }
-
-        isHelmet -> {
-            Triple(
-                "yolo11n_int8_helmet.tflite",
-                listOf("helmet", "no_helmet"),
-                listOf(android.graphics.Color.GREEN, android.graphics.Color.RED)
-            )
-        }
-
-        isYolo26 -> {
-            Triple(
-                "yolo26n_int8.tflite",
-                listOf(
-                    "TANK",
-                    "IFV",
-                    "APC",
-                    "EV",
-                    "AH",
-                    "TH",
-                    "AAP",
-                    "TA",
-                    "AA",
-                    "TART",
-                    "SPART"
-                ),
-                listOf(
-                    android.graphics.Color.RED,
-                    android.graphics.Color.GREEN,
-                    android.graphics.Color.BLUE,
-                    android.graphics.Color.YELLOW,
-                    android.graphics.Color.MAGENTA,
-                    android.graphics.Color.CYAN,
-                    "#FFA500".toColorInt(),
-                    "#800080".toColorInt()
-                )
-            )
-        }
-
-        else -> {
-            Triple(
-                "yolo11n_int8.tflite", listOf(
-                    "person",
-                    "bicycle",
-                    "car",
-                    "motorcycle",
-                    "airplane",
-                    "bus",
-                    "train",
-                    "truck",
-                    "boat",
-                    "traffic light",
-                    "fire hydrant",
-                    "stop sign",
-                    "parking meter",
-                    "bench",
-                    "bird",
-                    "cat",
-                    "dog",
-                    "horse",
-                    "sheep",
-                    "cow",
-                    "elephant",
-                    "bear",
-                    "zebra",
-                    "giraffe",
-                    "backpack",
-                    "umbrella",
-                    "handbag",
-                    "tie",
-                    "suitcase",
-                    "frisbee",
-                    "skis",
-                    "snowboard",
-                    "sports ball",
-                    "kite",
-                    "baseball bat",
-                    "baseball glove",
-                    "skateboard",
-                    "surfboard",
-                    "tennis racket",
-                    "bottle",
-                    "wine glass",
-                    "cup",
-                    "fork",
-                    "knife",
-                    "spoon",
-                    "bowl",
-                    "banana",
-                    "apple",
-                    "sandwich",
-                    "orange",
-                    "broccoli",
-                    "carrot",
-                    "hot dog",
-                    "pizza",
-                    "donut",
-                    "cake",
-                    "chair",
-                    "couch",
-                    "potted plant",
-                    "bed",
-                    "dining table",
-                    "toilet",
-                    "tv",
-                    "laptop",
-                    "mouse",
-                    "remote",
-                    "keyboard",
-                    "cell phone",
-                    "microwave",
-                    "oven",
-                    "toaster",
-                    "sink",
-                    "refrigerator",
-                    "book",
-                    "clock",
-                    "vase",
-                    "scissors",
-                    "teddy bear",
-                    "hair drier",
-                    "toothbrush"
-                ), listOf(
-                    android.graphics.Color.RED,
-                    android.graphics.Color.GREEN,
-                    android.graphics.Color.BLUE,
-                    android.graphics.Color.YELLOW,
-                    android.graphics.Color.MAGENTA,
-                    android.graphics.Color.CYAN,
-                    "#FFA500".toColorInt(),
-                    "#800080".toColorInt(),
-                    "#FFC0CB".toColorInt(),
-                    "#00FF00".toColorInt()
-                )
-            )
-        }
-    }
-
+    val modelFile = customModelFile
+    val detectionClasses = YOLO26_CLASSES
+    val colorList = YOLO26_COLORS
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -226,23 +80,19 @@ fun CameraDetectionScreen(
     var detectedObjects by remember { mutableStateOf<List<TrackedObjectCamera>>(emptyList()) }
     var fps by remember { mutableFloatStateOf(0f) }
     var isDetecting by remember { mutableStateOf(false) }
-    var confidenceThreshold by remember { androidx.compose.runtime.mutableFloatStateOf(0.45f) }
+    var confidenceThreshold by remember { mutableFloatStateOf(0.45f) }
 
-    // Logs for article
     var isLogging by remember { mutableStateOf(false) }
-    var logFile: java.io.File? by remember { mutableStateOf(null) }
-    val loggingScope = rememberCoroutineScope()
-    var logJob: kotlinx.coroutines.Job? by remember { mutableStateOf(null) }
+    var logFile: File? by remember { mutableStateOf(null) }
     var totalFrames by remember { mutableIntStateOf(0) }
     var totalTimeMs by remember { mutableLongStateOf(0L) }
     var avgFps by remember { mutableFloatStateOf(0f) }
     var startTime by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
-// Track actual image dimensions
     var imageSize by remember { mutableStateOf(Size(640f, 640f)) }
     var previewSize by remember { mutableStateOf(Size(0f, 0f)) }
 
-    val detector = remember { YOLOv11Detector(context, model, detectionClasses) }
+    val detector = remember { YOLOv11Detector(context, modelFile, detectionClasses) }
     val tracker = remember { LiveObjectTracker(colorList) }
 
     val scope = rememberCoroutineScope()
@@ -251,19 +101,19 @@ fun CameraDetectionScreen(
     var frameCount by remember { mutableIntStateOf(0) }
 
     DisposableEffect(Unit) {
-        onDispose {
-            detector.close()
-        }
+        onDispose { detector.close() }
     }
 
     if (cameraPermissionState.status.isGranted) {
         Box(modifier = Modifier.fillMaxSize()) {
+
             // Camera Preview
             AndroidView(
                 factory = { ctx ->
                     val previewView = PreviewView(ctx).apply {
                         scaleType = PreviewView.ScaleType.FILL_CENTER
                     }
+
                     val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
 
                     cameraProviderFuture.addListener({
@@ -271,22 +121,16 @@ fun CameraDetectionScreen(
 
                         val preview = Preview.Builder()
                             .setTargetAspectRatio(AspectRatio.RATIO_16_9)
-                            .build().also {
-                                it.setSurfaceProvider(previewView.surfaceProvider)
-                            }
+                            .build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
 
                         val imageAnalyzer = ImageAnalysis.Builder()
                             .setTargetAspectRatio(AspectRatio.RATIO_4_3)
                             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                            .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
                             .build()
                             .also { analyzer ->
                                 analyzer.setAnalyzer(
                                     ContextCompat.getMainExecutor(ctx),
-                                    ObjectDetectionAnalyzer(
-                                        detector,
-                                        tracker
-                                    ) { objects, timestamp, imgSize ->
+                                    ObjectDetectionAnalyzer(detector, tracker) { objects, _, imgSize ->
                                         scope.launch {
                                             detectedObjects = objects
                                             imageSize = imgSize
@@ -301,9 +145,7 @@ fun CameraDetectionScreen(
                                                 frameCount = 0
                                                 lastFrameTime = currentTime
 
-                                                avgFps = if (totalTimeMs > 0) {
-                                                    totalFrames * 1000f / totalTimeMs
-                                                } else 0f
+                                                avgFps = if (totalTimeMs > 0) totalFrames * 1000f / totalTimeMs else 0f
 
                                                 // Запис у файл кожні 30 секунд
                                                 if (isLogging && logFile != null && (totalTimeMs / 1000L) % 30 == 0L) {
@@ -317,9 +159,9 @@ fun CameraDetectionScreen(
                                                 }
                                             }
                                         }
-                            })
+                                    }
+                                )
                             }
-
 
                         val cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
 
@@ -332,10 +174,9 @@ fun CameraDetectionScreen(
                                 imageAnalyzer
                             )
                             isDetecting = true
-                        } catch (exc: Exception) {
-                            Log.e("CameraX", "Use case binding failed", exc)
+                        } catch (e: Exception) {
+                            Log.e("CameraX", "Binding failed", e)
                         }
-
                     }, ContextCompat.getMainExecutor(ctx))
 
                     previewView
@@ -347,7 +188,7 @@ fun CameraDetectionScreen(
                     }
             )
 
-            // Detection Overlay
+            // Overlay
             DetectionOverlay(
                 detectedObjects = detectedObjects,
                 previewSize = previewSize,
@@ -355,54 +196,30 @@ fun CameraDetectionScreen(
                 modifier = Modifier.fillMaxSize()
             )
 
-            Row(modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Start,
-                verticalAlignment = Alignment.Top){
-                if (isLicensePlate) {
-                    // License Plate OCR Panel
-                    PlatesOcrPanel(
-                        detectedObjects = detectedObjects,
-                        modifier = Modifier
-                            .padding(16.dp)
-                            .weight(0.5f)
-                    )
-                }
-                if(isHelmet){
-                    // Safety Compliance Panel
-                    SafetyCompliancePanel(
-                        detectedObjects = detectedObjects,
-                        modifier = Modifier
-                            .padding(16.dp)
-                            .weight(0.5f)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(16.dp))
-
-                // Stats Panel
-                StatsPanel(
-                    detectedObjects = detectedObjects,
-                    fps = fps,
-                    isDetecting = isDetecting,
-                    confidenceThreshold = confidenceThreshold,
-                    onConfidenceChanged = { confidenceThreshold = it },
-                    isLogging = isLogging,
-                    onLoggingClick = {
-                        if (!isLogging) {
-                            logFile = startLogging(context)
-                            isLogging = true
-                        } else {
-                            isLogging = false
-                            logFile = null
-                            Log.d("PowerLogger", "Logging stopped")
-                        }
-                    },
-                    avgFps = avgFps,
-                    modifier = Modifier.weight(0.5f)
-                )
-            }
-
-            // Detection Info Panel
+            // Stats Panel
+            StatsPanel(
+                detectedObjects = detectedObjects,
+                fps = fps,
+                isDetecting = isDetecting,
+                confidenceThreshold = confidenceThreshold,
+                onConfidenceChanged = { confidenceThreshold = it },
+                modelName = modelDisplayName,
+                isLogging = isLogging,
+                onLoggingClick = {
+                    if (!isLogging) {
+                        logFile = startLogging(context)
+                        isLogging = true
+                    } else {
+                        isLogging = false
+                        logFile = null
+                        Log.d("PowerLogger", "Logging stopped")
+                    }
+                },
+                avgFps = avgFps,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(16.dp)
+            )
             DetectionInfoPanel(
                 detectedObjects = detectedObjects,
                 modifier = Modifier
@@ -411,43 +228,44 @@ fun CameraDetectionScreen(
             )
         }
     } else {
-        // Permission Request Screen
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Icon(
-                Icons.Default.CheckCircle,
-                contentDescription = null,
-                modifier = Modifier.size(100.dp),
-                tint = MaterialTheme.colorScheme.primary
-            )
+        // Permission Screen
+        PermissionRequestScreen(cameraPermissionState)
+    }
+}
 
-            Spacer(Modifier.height(16.dp))
+private fun startLogging(context: android.content.Context): File {
+    val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
+    val fileName = "yolo_experiment_$timestamp.csv"
+    val directory = context.getExternalFilesDir(null) ?: context.filesDir
+    val file = File(directory, fileName)
 
-            Text(
-                text = "Camera Permission Required",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
+    file.writeText("timestamp_ms,avg_fps,battery_percent\n")
+    Log.d("PowerLogger", "Logging started: ${file.absolutePath}")
+    return file
+}
 
-            Spacer(Modifier.height(8.dp))
+private fun writeLogEntry(file: File?, avgFps: Float, batteryPct: Int) {
+    if (file == null) return
+    val line = "${System.currentTimeMillis()},$avgFps,$batteryPct\n"
+    file.appendText(line)
+}
 
-            Text(
-                text = "This app needs camera access to perform live object detection",
-                style = MaterialTheme.typography.bodyMedium
-            )
-
-            Spacer(Modifier.height(24.dp))
-
-            Button(
-                onClick = { cameraPermissionState.launchPermissionRequest() }
-            ) {
-                Text("Grant Permission")
-            }
+@OptIn(ExperimentalPermissionsApi::class)
+@Composable
+fun PermissionRequestScreen(cameraPermissionState: com.google.accompanist.permissions.PermissionState) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(Icons.Default.CheckCircle, null, modifier = Modifier.size(100.dp), tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(16.dp))
+        Text("Camera Permission Required", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text("This app needs camera access to perform live object detection", style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(24.dp))
+        Button(onClick = { cameraPermissionState.launchPermissionRequest() }) {
+            Text("Grant Permission")
         }
     }
 }
@@ -545,6 +363,7 @@ fun StatsPanel(
     onConfidenceChanged: (Float) -> Unit,
     isLogging: Boolean,
     onLoggingClick: () -> Unit,
+    modelName: String,
     avgFps: Float,
     modifier: Modifier = Modifier
 ) {
@@ -640,99 +459,50 @@ fun DetectionInfoPanel(
     detectedObjects: List<TrackedObjectCamera>,
     modifier: Modifier = Modifier
 ) {
-    if (detectedObjects.isNotEmpty()) {
-        Card(
-            modifier = modifier,
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
-            ),
-            shape = RoundedCornerShape(12.dp)
-        ) {
-            Column(
-                modifier = Modifier.padding(12.dp)
-            ) {
-                Text(
-                    text = "Detected Objects",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
+    if (detectedObjects.isEmpty()) return
 
-                Spacer(Modifier.height(4.dp))
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+        ),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+                text = "Detected Objects",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
 
-                val groupedObjects = detectedObjects.groupBy { it.className }
+            Spacer(Modifier.height(8.dp))
 
-                // Show helmet status with colors
-                val helmetCount = groupedObjects["helmet"]?.size ?: 0
-                val noHelmetCount = groupedObjects["no_helmet"]?.size ?: 0
-                val personCount = groupedObjects["person"]?.size ?: 0
+            val grouped = detectedObjects.groupBy { it.className }
 
-                if (helmetCount > 0) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
+            grouped.forEach { (className, objects) ->
+                val count = objects.size
+                val avgConfidence = objects.map { it.confidence }.average() * 100
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = className,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Row {
                         Text(
-                            text = "✅ Helmet",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.Green,
+                            text = "$count ",
+                            style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = helmetCount.toString(),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.Green
-                        )
-                    }
-                }
-
-                if (noHelmetCount > 0) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "❌ No Helmet",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.Red,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = noHelmetCount.toString(),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.Red
-                        )
-                    }
-                }
-
-                // Show other objects
-                groupedObjects.entries.filter {
-                    it.key != "helmet" && it.key != "no_helmet"
-                }.take(3).forEach { (className, objects) ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = className.replace("_", " ").replaceFirstChar { it.uppercase() },
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        Text(
-                            text = objects.size.toString(),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Bold,
+                            text = "(${avgConfidence.toInt()}%)",
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
-                }
-
-                if (groupedObjects.size > 3) {
-                    Text(
-                        text = "... and ${groupedObjects.size - 3} more types",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline
-                    )
                 }
             }
         }
@@ -843,26 +613,4 @@ fun PlatesOcrPanel(
             }
         }
     }
-}
-
-private fun startLogging(context: android.content.Context): java.io.File {
-    val timestamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.getDefault())
-        .format(java.util.Date())
-
-    val fileName = "yolo26_power_test_$timestamp.csv"
-    val directory = context.getExternalFilesDir(null) ?: context.filesDir
-    val file = java.io.File(directory, fileName)
-
-    // Записуємо заголовок CSV
-    file.writeText("timestamp_ms,avg_fps,battery_percent\n")
-    Log.d("PowerLogger", "Logging started → ${file.absolutePath}")
-
-    return file
-}
-
-private fun writeLogEntry(file: java.io.File?, avgFps: Float, batteryPct: Int) {
-    if (file == null) return
-    val timestamp = System.currentTimeMillis()
-    val line = "$timestamp,$avgFps,$batteryPct\n"
-    file.appendText(line)
 }
